@@ -31,8 +31,6 @@ dbPath = os.path.join(os.path.dirname(__file__), '../server/database.db')
 # conn.commit()
 # conn.close()
 
-from utils.views.donateViews import ChannelMenuView, donateView
-
 stripe.api_key = os.getenv("STRIPE_API_KEY")
 
 
@@ -42,6 +40,8 @@ def formatString(string: str) -> str:
 
 
 async def registerViews(bot):
+    from utils.views.donateViews import ChannelMenuView, donateView
+
     bot.add_view(ChannelMenuView())
     bot.add_view(donateView())
 

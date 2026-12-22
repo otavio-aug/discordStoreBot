@@ -84,3 +84,7 @@ Após isso, tudo seguirá um fluxo padrão, como você pode ver no vídeo abaixo
 ## Considerações finais
 
 O servidor em Flask puramente não é recomendado para ser usado em produção, recomendo o uso de gunicorn, para que algo robusto seja criado.
+
+## Tickets e diagnóstico
+
+[Guia de tickets, testes e prioridades da revisão](docs/tickets-e-experiencia.md).

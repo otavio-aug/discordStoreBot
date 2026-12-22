@@ -11,9 +11,7 @@ load_dotenv()
 
 stripe.api_key = os.getenv("STRIPE_API_KEY")
 
-stripeApp = Flask(__name__,
-                  static_url_path="",
-                  static_folder="")
+stripeApp = Flask(__name__, static_folder=None)
 
 
 @stripeApp.route('/webhook', methods=['POST'])
@@ -47,4 +45,5 @@ def stripeWebhook():
         print(f"Pagamento realizado com sucesso. Produto: {session.get('metadata', {}).get('productDescription')}")
     return "", 200
 
-stripeApp.run(port=4242)
+if __name__ == "__main__":
+    stripeApp.run(port=4242)

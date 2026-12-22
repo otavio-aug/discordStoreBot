@@ -2,6 +2,11 @@ import discord
 from discord.ui import Button, View, Select
 import utils.utils as utils
 import asyncio
+from utils.tickets import (
+    CATEGORY_NAME, WARNING, ConfirmClose, already_open_card, can_close_ticket,
+    card, confirmation_card, created_card, format_brl, ticket_card, ticket_owner,
+    ticket_topic, unavailable_card,
+)
 
 plans = {
     "aimcolor30d": {"title": "Aimcolor 30 dias", "value": 100},
@@ -19,7 +24,7 @@ class donateView(View):
 class ChannelCreationView(View):
     def __init__(self, channelUrl):
         super().__init__(timeout=None)
-        self.add_item(Button(label="Acessar o canal", url=channelUrl, style=discord.ButtonStyle.link))
+        self.add_item(Button(label="Abrir meu ticket", emoji="↗️", url=channelUrl, style=discord.ButtonStyle.link))
 
 class ChannelMenuView(View):
     def __init__(self):
@@ -60,11 +65,12 @@ class ChannelMenuView(View):
 
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, custom_id="closeticket")
     async def deleteChannelButton(self, interaction: discord.Interaction, button: Button):
-        userOverwrite = interaction.channel.overwrites_for(interaction.user)
-        if  userOverwrite.send_messages == True:
-            await interaction.channel.delete(reason=f"Ticket fechado por {interaction.user}")
-        else:
-            await interaction.response.send_message("Você não tem permissão para deletar este canal.", ephemeral=True)
+        if not can_close_ticket(interaction.channel, interaction.user):
+            await interaction.response.send_message(embed=unavailable_card(), ephemeral=True)
+            return
+        await interaction.response.send_message(
+            embed=confirmation_card(), view=ConfirmClose(interaction.user.id), ephemeral=True
+        )
 
 class selectPlan(Select):
     def __init__(self):
@@ -73,46 +79,102 @@ class selectPlan(Select):
         for plan_key, plan_data in plans.items():
             option = discord.SelectOption(
                 label=plan_data["title"],
-                description=f"{plan_data["value"]}R$",
+                description=format_brl(plan_data["value"]),
                 value=plan_key
             )
             options.append(option)
 
         super().__init__(placeholder="Assinaturas disponíveis", min_values=1, max_values=1, options=options, custom_id="selectplan")
 
+    _creating = set()
+
     async def callback(self, interaction: discord.Interaction):
-        categoryName = "🛒| Carrinho"
         guild = interaction.guild
-        category = discord.utils.get(guild.categories, name=categoryName)
-        if category is None:
-            await interaction.response.send_message("Error! Contact an admin.")
+        if guild is None:
+            await interaction.response.send_message(
+                embed=card("Abra o painel no servidor", "A criação de tickets não funciona por DM."),
+                ephemeral=True,
+            )
             return
-        
+        category = discord.utils.get(guild.categories, name=CATEGORY_NAME)
+        if category is None or guild.me is None:
+            await interaction.response.send_message(
+                embed=card("Atendimento indisponível", "A equipe precisa configurar a categoria de tickets.", color=WARNING),
+                ephemeral=True,
+            )
+            return
 
-        channelName = f"📝{utils.formatString(interaction.user.name)}" 
-        for channel in category.text_channels:
-            if channelName in channel.name:
-                await interaction.response.send_message("Você já tem um ticket em aberto, feche ele para poder abrir outro.", ephemeral=True)
+        plan_id = self.values[0] if self.values else None
+        plan = plans.get(plan_id)
+        if plan is None:
+            await interaction.response.send_message(
+                embed=card("Seleção indisponível", "Volte ao painel e faça uma nova seleção.", color=WARNING),
+                ephemeral=True,
+            )
+            return
+
+        member_id = interaction.user.id
+        key = (guild.id, member_id)
+        if key in self._creating:
+            await interaction.response.send_message(
+                embed=card("Estamos abrindo seu ticket", "Aguarde a confirmação antes de tentar novamente."),
+                ephemeral=True,
+            )
+            return
+        self._creating.add(key)
+        try:
+            await interaction.response.defer(ephemeral=True, thinking=True)
+            for channel in category.text_channels:
+                if ticket_owner(channel) == member_id:
+                    await interaction.followup.send(
+                        embed=already_open_card(), view=ChannelCreationView(channel.jump_url), ephemeral=True
+                    )
+                    return
+
+            overwrites = dict(category.overwrites)
+            overwrites.update({
+                guild.default_role: discord.PermissionOverwrite(view_channel=False),
+                interaction.user: discord.PermissionOverwrite(
+                    view_channel=True, send_messages=True, read_message_history=True
+                ),
+                guild.me: discord.PermissionOverwrite(
+                    view_channel=True, send_messages=True, read_message_history=True, manage_channels=True
+                ),
+            })
+            # Restrict private tickets to their owner and staff explicitly allowed in the category.
+            overwrites = {
+                target: perm for target, perm in overwrites.items()
+                if target in (guild.default_role, interaction.user, guild.me)
+                or (isinstance(target, discord.Role) and target.permissions.manage_channels)
+            }
+            try:
+                channel = await guild.create_text_channel(
+                    name=f"ticket-{member_id}", topic=ticket_topic(member_id),
+                    category=category, overwrites=overwrites,
+                )
+            except discord.HTTPException:
+                await interaction.followup.send(
+                    embed=card("Não consegui abrir o ticket",
+                               "Tente novamente ou peça à equipe para verificar as permissões do bot.",
+                               color=WARNING),
+                    ephemeral=True,
+                )
                 return
-            
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(read_messages=False),
-            interaction.user: discord.PermissionOverwrite(read_messages=True, send_messages=True)
-        }
 
-        newChannel = await guild.create_text_channel(name=channelName, category=category, overwrites=overwrites)
-        channelUrl = f"https://discord.com/channels/{guild.id}/{newChannel.id}"
-        plan = plans[self.values[0]]
-        view = ChannelCreationView(channelUrl)
-        channelMenuView = ChannelMenuView()
-
-        embed = discord.Embed(
-            title="Ticket de compra",
-            description=f"Produto: {plan["title"]}\nValor: R${plan["value"]}",
-            color=discord.Color.blurple()
-        )
-
-        embed.set_footer(text = f"{self.values[0]}")
-
-        await newChannel.send(view=channelMenuView, embed=embed)
-        await interaction.response.send_message("Canal criado com sucesso. Para dar continuidade na compra, clique no botão abaixo para ser redirecionado.", view=view, ephemeral=True)
+            try:
+                await channel.send(
+                    view=ChannelMenuView(), embed=ticket_card(plan["title"], plan["value"], plan_id),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                result = created_card()
+            except discord.HTTPException:
+                result = card(
+                    "O canal foi criado sem a mensagem inicial",
+                    "Abra o canal para falar com a equipe. Se quiser encerrá-lo, use `/fechar-ticket`.",
+                    color=WARNING,
+                )
+            await interaction.followup.send(
+                embed=result, view=ChannelCreationView(channel.jump_url), ephemeral=True
+            )
+        finally:
+            self._creating.discard(key)

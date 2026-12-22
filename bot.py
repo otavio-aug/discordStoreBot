@@ -15,9 +15,20 @@ class Bot(commands.Bot):
     
     async def on_ready(self):
         print(Fore.BLUE + f"Bot conectado como {self.user}")
+
+    async def setup_hook(self):
         await registerViews(self)
         await self.load_extensions()
+        guild_id = os.getenv("DISCORD_SYNC_TICKET_GUILD_ID", "").strip()
+        if guild_id:
+            if not guild_id.isdecimal() or int(guild_id) <= 0:
+                raise ValueError("DISCORD_SYNC_TICKET_GUILD_ID deve ser o ID numérico do servidor.")
+            guild = discord.Object(id=int(guild_id))
+            command = self.tree.get_command("fechar-ticket")
+            self.tree.add_command(command, guild=guild)
+            await self.tree.sync(guild=guild)
         self.check_for_completed_transactions.start()
+
 
     async def load_extensions(self):
         for filename in os.listdir('./cogs'):
@@ -29,7 +40,7 @@ class Bot(commands.Bot):
         rows = getUncompletedTransactions()
         if rows:
             for row in rows:
-                print(Fore.BLUE + f"Encontrado registro incompleto: {row}")
+                print(Fore.BLUE + f"Processando notificacao do registro {row[0]}.")
                 channel_id = row[1]
 
                 channel = self.get_channel(channel_id)
@@ -45,10 +56,15 @@ class Bot(commands.Bot):
                     print(Fore.GREEN + "Produto enviado.")
                     
 
+    @check_for_completed_transactions.before_loop
+    async def wait_to_poll_transactions(self):
+        await self.wait_until_ready()
+
+
 intents = discord.Intents.default()
 intents.message_content = True
 
-bot = Bot(command_prefix='/', intents=intents)
+bot = Bot(command_prefix=commands.when_mentioned_or("/"), intents=intents)
 
 
 if __name__ == '__main__':
