@@ -3,9 +3,9 @@ from discord.ui import Button, View, Select
 import utils.utils as utils
 import asyncio
 from utils.tickets import (
-    CATEGORY_NAME, WARNING, ConfirmClose, already_open_card, can_close_ticket,
+    CATEGORY_NAME, WARNING, ConfirmClose, already_open_card, closing_blocker,
     card, confirmation_card, created_card, format_brl, ticket_card, ticket_owner,
-    ticket_topic, unavailable_card,
+    ticket_topic,
 )
 
 plans = {
@@ -65,8 +65,9 @@ class ChannelMenuView(View):
 
     @discord.ui.button(label="Fechar ticket", style=discord.ButtonStyle.danger, custom_id="closeticket")
     async def deleteChannelButton(self, interaction: discord.Interaction, button: Button):
-        if not can_close_ticket(interaction.channel, interaction.user):
-            await interaction.response.send_message(embed=unavailable_card(), ephemeral=True)
+        blocker = closing_blocker(interaction.channel, interaction.user)
+        if blocker is not None:
+            await interaction.response.send_message(embed=blocker, ephemeral=True)
             return
         await interaction.response.send_message(
             embed=confirmation_card(), view=ConfirmClose(interaction.user.id), ephemeral=True

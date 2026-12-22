@@ -20,6 +20,10 @@ promoção do catálogo, a cobrança nem a entrega.
   legados, o bot exige a categoria de carrinho, o nome antigo, privacidade e
   exatamente um titular identificado nas permissões. Na dúvida, não apaga o
   canal; a equipe deve confirmar manualmente.
+- O botão antigo tentava excluir o canal sem responder ao clique, e não
+  tratava falta de permissão do bot. Agora o clique recebe confirmação privada
+  ou uma mensagem acionável. Confira **Gerenciar canais** nas permissões
+  efetivas do bot, não apenas nas permissões do usuário.
 - O usuário vê **Fechar definitivamente** e **Manter aberto**. A exclusão só é
   pedida após confirmar, e a interface é atualizada antes de o canal desaparecer.
   O fluxo não cancela um pagamento nem altera a situação de um pedido.
@@ -67,3 +71,15 @@ promoção do catálogo, a cobrança nem a entrega.
    perda de acompanhamento quando um ticket com pedido pendente é fechado.
 4. Atualizar dependências em etapas, testar um checkout legítimo em modo de
    teste e revisar o estado após reconexão e reinício.
+
+
+## Próximas melhorias de experiência
+
+1. **Arquivar em vez de apagar**, depois de definir retenção e visibilidade.
+   Marcar como resolvido, impedir novas mensagens do solicitante e permitir
+   reabertura pela equipe. Nunca arquivar automaticamente um pedido pendente.
+2. **Um cartão de status fixado por ticket**, editado quando o estado muda.
+   Mostrar etapa atual, próximo passo e última atualização. Para um catálogo
+   legítimo, só exibir “pago” com confirmação válida do provedor.
+3. **Botão Preciso de ajuda**, com escolha do motivo (pagamento, entrega ou
+   outra dúvida), chamado organizado para a equipe e sem ping coletivo.

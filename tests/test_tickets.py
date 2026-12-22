@@ -32,6 +32,10 @@ def ticket(*, legacy=False, name=None, category_name=CATEGORY_NAME, owner_id=424
     channel.overwrites = {owner: discord.PermissionOverwrite(view_channel=True, send_messages=True)}
     channel.overwrites_for.return_value = discord.PermissionOverwrite(view_channel=False)
     channel.permissions_for.return_value = discord.Permissions.none()
+    channel.permissions_for.side_effect = lambda user: (
+        discord.Permissions(manage_channels=True) if user is guild.me
+        else channel.permissions_for.return_value
+    )
     channel.history.side_effect = AssertionError("Ticket closure must not read message history")
     channel.delete = AsyncMock()
     return channel, owner
@@ -127,6 +131,57 @@ class TicketCallbacks(unittest.IsolatedAsyncioTestCase):
         await button.callback(interaction)
         channel.delete.assert_not_awaited()
         self.assertIsInstance(interaction.response.send_message.call_args.kwargs["view"], ConfirmClose)
+
+    async def test_legacy_button_dispatch_confirms_before_delete(self):
+        channel, owner = ticket(legacy=True)
+        press = click(channel, owner)
+        original = ChannelMenuView()
+        button = next(child for child in original.children if child.custom_id == "closeticket")
+        await button.callback(press)
+        confirmation = press.response.send_message.call_args.kwargs["view"]
+        confirm = click(channel, owner)
+
+        async def verify_response_before_delete(**kwargs):
+            self.assertEqual(confirm.response.edit_message.await_count, 1)
+            self.assertEqual(press.response.send_message.await_count, 1)
+
+        channel.delete.side_effect = verify_response_before_delete
+        await confirmation.children[0].callback(confirm)
+        channel.delete.assert_awaited_once()
+        channel.history.assert_not_called()
+
+    async def test_button_reports_missing_bot_permission_without_deleting(self):
+        channel, owner = ticket(legacy=True)
+        channel.permissions_for.side_effect = None
+        button = next(c for c in ChannelMenuView().children if c.custom_id == "closeticket")
+        press = click(channel, owner)
+        with self.assertLogs("utils.tickets", level="WARNING"):
+            await button.callback(press)
+        response = press.response.send_message.call_args.kwargs
+        self.assertTrue(response["ephemeral"])
+        self.assertNotIn("view", response)
+        self.assertIn("Gerenciar canais", response["embed"].description)
+        channel.delete.assert_not_awaited()
+
+    async def test_permission_revoked_after_confirmation_was_shown(self):
+        channel, owner = ticket()
+        view = ConfirmClose(owner.id)
+        channel.permissions_for.side_effect = None
+        press = click(channel, owner)
+        with self.assertLogs("utils.tickets", level="WARNING"):
+            await view.children[0].callback(press)
+        self.assertIn("Gerenciar canais", press.response.edit_message.call_args.kwargs["embed"].description)
+        channel.delete.assert_not_awaited()
+
+    async def test_ack_failure_never_deletes_channel(self):
+        channel, owner = ticket()
+        press = click(channel, owner)
+        press.response.edit_message.side_effect = discord.NotFound(
+            SimpleNamespace(status=404, reason="Not Found"), "interaction expired"
+        )
+        with self.assertLogs("utils.tickets", level="WARNING"):
+            await ConfirmClose(owner.id).children[0].callback(press)
+        channel.delete.assert_not_awaited()
 
     async def test_cancel_and_wrong_requester_do_not_delete(self):
         channel, owner = ticket()

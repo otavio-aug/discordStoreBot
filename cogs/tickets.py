@@ -1,6 +1,6 @@
 from discord.ext import commands
 
-from utils.tickets import ConfirmClose, can_close_ticket, confirmation_card, unavailable_card
+from utils.tickets import ConfirmClose, closing_blocker, confirmation_card
 
 
 class Tickets(commands.Cog):
@@ -11,8 +11,9 @@ class Tickets(commands.Cog):
     @commands.guild_only()
     async def close_ticket(self, ctx):
         # Slash invocation works even when the channel has no messages.
-        if not can_close_ticket(ctx.channel, ctx.author):
-            await ctx.send(embed=unavailable_card(), ephemeral=True)
+        blocker = closing_blocker(ctx.channel, ctx.author)
+        if blocker is not None:
+            await ctx.send(embed=blocker, ephemeral=True)
             return
         await ctx.send(
             embed=confirmation_card(), view=ConfirmClose(ctx.author.id), ephemeral=True

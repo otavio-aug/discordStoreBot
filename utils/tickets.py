@@ -1,4 +1,5 @@
 """Ticket authorization and presentation, independent of purchases and messages."""
+import logging
 import re
 from enum import Enum, auto
 
@@ -10,6 +11,7 @@ LEGACY_NAME = re.compile(r"📝[a-z0-9_-]{0,90}", re.IGNORECASE)
 BRAND = 0x5865F2
 NEUTRAL = 0x4E5D78
 WARNING = 0xE9A23B
+log = logging.getLogger(__name__)
 
 class CloseOutcome(Enum):
     CLOSED = auto()
@@ -105,14 +107,26 @@ def unavailable_card():
     )
 
 
+def closing_blocker(channel, actor):
+    if not can_close_ticket(channel, actor):
+        return unavailable_card()
+    bot_member = channel.guild.me
+    if bot_member is None or not channel.permissions_for(bot_member).manage_channels:
+        log.warning("ticket_close permission_check=bot_missing_manage_channels")
+        return close_result(CloseOutcome.NO_PERMISSION)
+    return None
+
+
 async def delete_ticket(channel, actor):
     try:
         await channel.delete(reason=f"Ticket encerrado por {actor.id}")
     except discord.NotFound:
         return CloseOutcome.ALREADY_CLOSED
-    except discord.Forbidden:
+    except discord.Forbidden as exc:
+        log.warning("ticket_close delete=forbidden status=%s code=%s", exc.status, exc.code)
         return CloseOutcome.NO_PERMISSION
-    except discord.HTTPException:
+    except discord.HTTPException as exc:
+        log.warning("ticket_close delete=http_error status=%s code=%s", exc.status, exc.code)
         return CloseOutcome.RETRY
     return CloseOutcome.CLOSED
 
@@ -123,7 +137,7 @@ def close_result(outcome):
         CloseOutcome.ALREADY_CLOSED: card("Ticket já encerrado", "O canal não está mais disponível.", color=NEUTRAL),
         CloseOutcome.NO_PERMISSION: card(
             "Não consegui encerrar o ticket",
-            "Peça à equipe para verificar a permissão do bot de gerenciar este canal.",
+            "A equipe precisa permitir **Gerenciar canais** para o bot neste ticket. O canal continua aberto.",
             color=WARNING,
         ),
         CloseOutcome.RETRY: card(
@@ -151,16 +165,23 @@ class ConfirmClose(discord.ui.View):
         if self.used:
             await interaction.response.defer()
             return
-        if not can_close_ticket(interaction.channel, interaction.user):
-            await interaction.response.send_message(embed=unavailable_card(), ephemeral=True)
+        blocker = closing_blocker(interaction.channel, interaction.user)
+        if blocker is not None:
+            await interaction.response.edit_message(embed=blocker, view=None)
+            self.stop()
             return
         self.used = True
+        # Never delete if Discord did not accept the interaction response.
+        try:
+            await interaction.response.edit_message(
+                embed=card("Encerrando ticket…", "O canal será fechado agora.", color=NEUTRAL),
+                view=None,
+            )
+        except discord.HTTPException as exc:
+            self.used = False
+            log.warning("ticket_close acknowledge=http_error status=%s code=%s", exc.status, exc.code)
+            return
         self.stop()
-        # Respond to the interaction before deletion invalidates the channel.
-        await interaction.response.edit_message(
-            embed=card("Encerrando ticket…", "O canal será fechado agora.", color=NEUTRAL),
-            view=None,
-        )
         outcome = await delete_ticket(interaction.channel, interaction.user)
         result = close_result(outcome)
         if result is not None:
