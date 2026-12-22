@@ -24,8 +24,9 @@ class Bot(commands.Bot):
             if not guild_id.isdecimal() or int(guild_id) <= 0:
                 raise ValueError("DISCORD_SYNC_TICKET_GUILD_ID deve ser o ID numérico do servidor.")
             guild = discord.Object(id=int(guild_id))
-            command = self.tree.get_command("fechar-ticket")
-            self.tree.add_command(command, guild=guild)
+            for name in ("fechar-ticket", "ticket-status"):
+                command = self.tree.get_command(name)
+                self.tree.add_command(command, guild=guild)
             await self.tree.sync(guild=guild)
         self.check_for_completed_transactions.start()
 

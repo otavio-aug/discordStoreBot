@@ -243,7 +243,9 @@ class TicketCallbacks(unittest.IsolatedAsyncioTestCase):
         guild.create_text_channel = AsyncMock(return_value=channel)
         interaction = click(channel, owner)
         interaction.guild = guild
-        with patch.object(selectPlan, "values", ["aimcolor30d"]):
+        with patch.object(selectPlan, "values", ["aimcolor30d"]), patch(
+            "utils.views.donateViews.SUPPORT.ensure", new=AsyncMock(return_value=(None, True))
+        ):
             await selectPlan().callback(interaction)
         self.assertEqual(guild.create_text_channel.call_args.kwargs["topic"], ticket_topic(owner.id))
         result = interaction.followup.send.call_args.kwargs

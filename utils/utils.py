@@ -44,6 +44,9 @@ async def registerViews(bot):
 
     bot.add_view(ChannelMenuView())
     bot.add_view(donateView())
+    from utils.ticket_support import SupportCardView
+
+    bot.add_view(SupportCardView())
 
 def createCheckoutSession(productName, productDescription, amount, productIndex, channelId, guildId, user):
     try:

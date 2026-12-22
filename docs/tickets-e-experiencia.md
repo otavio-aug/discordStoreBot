@@ -73,13 +73,34 @@ promoção do catálogo, a cobrança nem a entrega.
    teste e revisar o estado após reconexão e reinício.
 
 
-## Próximas melhorias de experiência
+## Acompanhamento fixado e pedido de ajuda
 
-1. **Arquivar em vez de apagar**, depois de definir retenção e visibilidade.
-   Marcar como resolvido, impedir novas mensagens do solicitante e permitir
-   reabertura pela equipe. Nunca arquivar automaticamente um pedido pendente.
-2. **Um cartão de status fixado por ticket**, editado quando o estado muda.
-   Mostrar etapa atual, próximo passo e última atualização. Para um catálogo
-   legítimo, só exibir “pago” com confirmação válida do provedor.
-3. **Botão Preciso de ajuda**, com escolha do motivo (pagamento, entrega ou
-   outra dúvida), chamado organizado para a equipe e sem ping coletivo.
+- Tickets novos ganham um cartão separado e fixado, com etapa, próximo passo e
+  horário da última atualização. O cartão não substitui a mensagem original do
+  ticket. Para criar ou localizar o cartão em um ticket antigo, use
+  `/ticket-status`. Sem permissão para fixar, o cartão continua acessível por
+  esse comando.
+- **Preciso de ajuda** oferece **Pagamento**, **Entrega** e **Outra dúvida**.
+  O pedido é registrado no cartão. Com destino de equipe configurado, o bot
+  envia apenas o motivo e um link para o ticket; não faz menções nem encaminha
+  mensagens ou dados de pagamento. Um novo clique não duplica um pedido aberto.
+  O cartão só informa **Equipe avisada** se o Discord aceitar o aviso.
+- A equipe pode mudar a etapa com `/ticket-status estado:em-atendimento` ou
+  `/ticket-status estado:aguardando-cliente`. Antes de indicar que está aguardando
+  o cliente, deixe no ticket a pergunta ou instrução que ele deve responder.
+- `DISCORD_SUPPORT_STAFF_CHANNEL_ID` indica um canal privado da equipe no mesmo
+  servidor. Negue **Ver canal** para `@everyone`, habilite o bot e permita
+  apenas membros e cargos da equipe. Um canal não configurado, público ou
+  compartilhado com cargos não reconhecidos não recebe avisos. Se usar um
+  cargo de suporte sem **Gerenciar canais**, indique também
+  `DISCORD_SUPPORT_STAFF_ROLE_ID` e dê acesso a esse cargo na categoria de
+  tickets e no destino privado. Isso não concede permissão de encerrar tickets.
+- Para um contêiner ou serviço, aponte `DISCORD_SUPPORT_DB_PATH` para um
+  volume persistente fora da pasta pública. O arquivo padrão
+  `.local/ticket-support.sqlite3` guarda apenas IDs de canal e mensagem. A
+  situação exibida fica no próprio cartão; não é lido histórico da conversa.
+  Use uma única instância ativa do bot por servidor nesta versão.
+- A emissão de cobrança, a entrega e o fechamento não mudaram nesta rodada.
+  A revisão do GitHub não contém o exportador HTML descrito para a versão
+  hospedada. Antes de implantar, compare as versões e porte as mudanças sem
+  sobrescrever o exportador. Não substitua a cópia hospedada às cegas.

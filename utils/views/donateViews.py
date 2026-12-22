@@ -2,6 +2,8 @@ import discord
 from discord.ui import Button, View, Select
 import utils.utils as utils
 import asyncio
+import sqlite3
+from utils.ticket_support import SUPPORT, configured_staff_role_id
 from utils.tickets import (
     CATEGORY_NAME, WARNING, ConfirmClose, already_open_card, closing_blocker,
     card, confirmation_card, created_card, format_brl, ticket_card, ticket_owner,
@@ -143,10 +145,14 @@ class selectPlan(Select):
                 ),
             })
             # Restrict private tickets to their owner and staff explicitly allowed in the category.
+            staff_role_id = configured_staff_role_id(guild)
             overwrites = {
                 target: perm for target, perm in overwrites.items()
                 if target in (guild.default_role, interaction.user, guild.me)
-                or (isinstance(target, discord.Role) and target.permissions.manage_channels)
+                or (isinstance(target, discord.Role) and (
+                    target.permissions.manage_channels
+                    or (target.id == staff_role_id and perm.view_channel is True)
+                ))
             }
             try:
                 channel = await guild.create_text_channel(
@@ -173,6 +179,20 @@ class selectPlan(Select):
                     "O canal foi criado sem a mensagem inicial",
                     "Abra o canal para falar com a equipe. Se quiser encerrá-lo, use `/fechar-ticket`.",
                     color=WARNING,
+                )
+            try:
+                _, pinned = await SUPPORT.ensure(channel)
+                if not pinned:
+                    result.add_field(
+                        name="Acompanhamento",
+                        value="O cartão está no ticket, mas não consegui fixá-lo. Use `/ticket-status` para encontrá-lo.",
+                        inline=False,
+                    )
+            except (discord.HTTPException, OSError, ValueError, sqlite3.Error):
+                result.add_field(
+                    name="Acompanhamento",
+                    value="Não consegui preparar o cartão. Tente `/ticket-status` no canal.",
+                    inline=False,
                 )
             await interaction.followup.send(
                 embed=result, view=ChannelCreationView(channel.jump_url), ephemeral=True
